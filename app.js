@@ -97,9 +97,10 @@ function calHTML(y, m, o = {}) {
     if (o.col === w) c.push('col');
     if (rowOf(d) === hiRow) c.push('row');
     if (o.today && isNow && d === D) c.push('today');
+    if (o.pick === d) c.push('pick');
     const cls = c.filter(Boolean).join(' ');
     h += o.click
-      ? `<button type="button" class="${cls}" data-act="day" data-d="${d}" aria-label="${d}일"><span>${d}</span></button>`
+      ? `<button type="button" class="${cls}" data-act="${o.act || 'day'}" data-d="${d}" aria-label="${d}일"><span>${d}</span></button>`
       : `<div class="${cls}"><span>${d}</span></div>`;
   }
   const tail = (7 - ((first + L) % 7)) % 7;
@@ -574,10 +575,19 @@ function sheetYM() {
 const sheetQs = u => u.gen(rng(sheet.seed * 31 + u.no * 1013), { ym: sheetYM() });
 const chunk = (arr, n) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
 
+/* 화면에서 풀기: 누른 답 · 써 넣은 답을 기억한다 (문제가 바뀌면 지운다) */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+let sheetAns = { id: '', a: {}, mark: {}, f: {}, score: '' };
+function ansState() {
+  const id = `${sheet.seed}|${sheetYM().join('-')}`;
+  if (sheetAns.id !== id) sheetAns = { id, a: {}, mark: {}, f: sheetAns.f, score: '' };
+  return sheetAns;
+}
+const fin = (k, cls, label, mode, max) => `<input class="ln${cls}" data-f="${k}" type="text" inputmode="${mode}" maxlength="${max}" autocomplete="off" aria-label="${label}" value="${esc(ansState().f[k] || '')}">`;
 function sheetHead(u, kind) {
   return `<header class="sh">
     <div class="sh-l"><span class="sh-no">${u.no}</span><div><small>${kind}</small><h1>${u.title}</h1></div></div>
-    <div class="sh-r"><span>이름</span><i class="ln"></i><span>날짜</span><i class="ln s"></i><span>월</span><i class="ln s"></i><span>일</span></div>
+    <div class="sh-r"><span>이름</span>${fin('name', '', '이름', 'text', 8)}<span>날짜</span>${fin('mon', ' s', '월', 'numeric', 2)}<span>월</span>${fin('day', ' s', '일', 'numeric', 2)}<span>일</span></div>
   </header>`;
 }
 const sheetFoot = (u, t) => `<p class="sh-foot"><span>달력 배우기 · ${u ? `${u.no}. ${u.title} · ` : ''}${t}</span><span>학습지 번호 ${sheet.seed}</span></p>`;
@@ -591,20 +601,24 @@ function sheetLearn(u) {
     </div>${sheetFoot(u, '소리 내어 읽어 보세요.')}</div></section>`).join('');
 }
 function sheetQuiz(u) {
+  const S = ansState();
   const qs = sheetQs(u), [y, m] = u.id === 'cal' ? sheetYM() : [Y, M];
-  const shared = u.sharedCal ? `<div class="p-shared"><p>아래 달력을 보고 문제를 풀어 보세요.</p>${calHTML(y, m, { cls: 'big' })}</div>` : '';
+  const ci = u.sharedCal ? qs.findIndex(q => q.type === 'cal' && !q.write) : -1; // 함께 보는 달력에 ○표 하는 문제
+  const shared = u.sharedCal ? `<div class="p-shared"${ci >= 0 ? ` data-q="${u.id}:${ci}"` : ''}><p>아래 달력을 보고 문제를 풀어 보세요.</p>${calHTML(y, m, { cls: 'big', click: ci >= 0, act: 'sw-day', pick: +S.a[`${u.id}:${ci}`] || 0 })}</div>` : '';
   const item = (q, i) => {
+    const id = `${u.id}:${i}`, v = S.a[id], mk = S.mark[id];
     let b = '';
     if (q.type === 'choice') {
       const isCal = q.visual && /class="cal /.test(q.visual) && !/headonly/.test(q.visual);
       b = (q.visual && !(u.sharedCal && isCal) ? `<div class="vis">${q.visual}</div>` : '') +
-        `<ul class="po">${q.opts.map((o, k) => `<li><span>${CIRC[k]}</span>${o}</li>`).join('')}</ul>`;
+        `<ul class="po">${q.opts.map((o, k) => `<li><button type="button" class="pc${v === k ? ' on' : ''}" data-act="sw-opt" data-k="${k}" aria-pressed="${v === k}"><span>${CIRC[k]}</span>${o}</button></li>`).join('')}</ul>`;
     } else if (q.type === 'cal') {
-      b = (u.sharedCal ? '' : `<div class="vis">${calHTML(q.y, q.m, { noHol: true })}</div>`) + (q.write ? '<p class="wr">답: <i class="ln s"></i> 일</p>' : '');
+      b = (u.sharedCal ? '' : `<div class="vis">${calHTML(q.y, q.m, { noHol: true, click: !q.write, act: 'sw-day', pick: +v || 0 })}</div>`) +
+        (q.write ? `<p class="wr">답: <input class="ln s wr-in" type="text" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="${i + 1}번 답" value="${esc(v == null ? '' : v)}"> 일</p>` : '');
     } else {
-      b = `<ul class="po ord">${q.mix.map(k => `<li><span class="bx"></span>${q.items[k]}</li>`).join('')}</ul>`;
+      b = `<ul class="po ord">${q.mix.map(k => `<li><button type="button" class="pb" data-act="sw-ord" data-k="${k}" aria-label="${q.items[k]} 순서"><span class="bx">${(v || {})[k] || ''}</span>${q.items[k]}</button></li>`).join('')}</ul>`;
     }
-    return `<li class="pq"><p class="pq-q"><span class="pq-n">${i + 1}</span><span>${q.p || q.q}</span></p>${b}</li>`;
+    return `<li class="pq${mk === true ? ' ok' : mk === false ? ' no' : ''}" data-q="${id}"><p class="pq-q"><span class="pq-n">${i + 1}</span><span>${q.p || q.q}</span></p>${b}</li>`;
   };
   return chunk(qs.map((q, i) => ({ q, i })), sheet.big ? 4 : 8).map(part =>
     `<section class="sheet"><div class="sheet-in">${sheetHead(u, '풀어요')}${shared}
@@ -620,6 +634,62 @@ function sheetKey(units) {
     <div class="sh-r"><span>만든 날: ${Y}년 ${M}월 ${D}일</span></div></header>
     ${units.map(u => `<div class="kb"><h3>${u.no}. ${u.title}</h3><ol>${sheetQs(u).map(q => `<li>${answerOf(q)}</li>`).join('')}</ol></div>`).join('')}
     ${sheetFoot(null, '학습지 번호가 같은 학습지의 정답입니다.')}</div></section>`;
+}
+/* 화면에서 풀기: 답 표시 · 채점 */
+const qidOf = el => { const b = el.closest('[data-q]'); return b ? b.dataset.q : ''; };
+function paintQ(id) {
+  const S = ansState(), v = S.a[id];
+  document.querySelectorAll(`#pages [data-q="${id}"]`).forEach(box => {
+    box.querySelectorAll('.pc').forEach(b => { const on = +b.dataset.k === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    box.querySelectorAll('button.cal-cell').forEach(b => b.classList.toggle('pick', +b.dataset.d === +v));
+    box.querySelectorAll('.pb').forEach(b => { b.querySelector('.bx').textContent = (v || {})[b.dataset.k] || ''; });
+    if (box.classList.contains('pq')) { box.classList.toggle('ok', S.mark[id] === true); box.classList.toggle('no', S.mark[id] === false); }
+  });
+}
+function showScore() { const el = $('#spScore'); if (el) { el.innerHTML = ansState().score; el.hidden = !ansState().score; } }
+/* 답을 바꾸면 그 문제의 채점 표시는 지운다 */
+function touchQ(id, quiet) {
+  const S = ansState(); delete S.mark[id]; S.score = '';
+  paintQ(id); showScore();
+  if (!quiet) tone(660, 0, 0.08, 'sine', 0.08);
+}
+function setOrd(id, k, n) {
+  const S = ansState(), v = { ...(S.a[id] || {}) };
+  const len = document.querySelectorAll(`#pages .pq[data-q="${id}"] .pb`).length;
+  if (n == null) { // 누르기: 번호가 있으면 지우고, 없으면 남은 번호 중 가장 작은 것
+    if (v[k]) delete v[k];
+    else { const used = Object.values(v); for (let x = 1; x <= len; x++) if (!used.includes(x)) { v[k] = x; break; } }
+  } else if (n >= 1 && n <= len) { // 자판: 그 번호를 바로 쓴다
+    Object.keys(v).forEach(j => { if (v[j] === n) delete v[j]; }); v[k] = n;
+  } else return;
+  if (Object.keys(v).length) S.a[id] = v; else delete S.a[id];
+  touchQ(id);
+}
+function checkAns(q, v) { // 맞음 true · 틀림 false · 안 풂 null
+  if (v == null || v === '') return null;
+  if (q.type === 'choice') return v === q.a;
+  if (q.type === 'cal') return +v === q.a;
+  return q.items.every((_, k) => v[k] === k + 1);
+}
+function gradeSheet() {
+  const S = ansState(), units = sheet.quiz ? UNITS.filter(u => sheet.units.includes(u.id)) : [];
+  let total = 0, ok = 0, blank = 0;
+  units.forEach(u => sheetQs(u).forEach((q, i) => {
+    const id = `${u.id}:${i}`, res = checkAns(q, S.a[id]);
+    total++; if (res === true) ok++; if (res === null) blank++;
+    if (res === null) delete S.mark[id]; else S.mark[id] = res;
+    paintQ(id);
+  }));
+  if (!total) S.score = '‘풀어요’를 골라야 문제가 나와요.';
+  else if (ok === total) S.score = `<b>${total}문제를 모두 맞혔어요!</b> 참 잘했어요.`;
+  else S.score = `${total}문제 중 <b>${ok}문제</b>를 맞혔어요.` + (total - ok - blank ? '<br>주황색 문제를 다시 풀어 보세요.' : '') + (blank ? `<br>아직 안 푼 문제가 ${blank}개 있어요.` : '');
+  showScore();
+  if (!total) return;
+  audio();
+  if (ok === total) { soundFanfare(); party(true); setTimeout(() => speak(`${total}문제를 모두 맞혔어요. 정말 잘했어요!`, 1), 1300); }
+  else if (ok) { soundPraise(`${total}문제 중 ${ok}문제를 맞혔어요.`); }
+  else soundRetry();
+  const firstNo = document.querySelector('#pages .pq.no'); if (firstNo && ok < total) firstNo.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 function pagesHTML() {
   const units = UNITS.filter(u => sheet.units.includes(u.id));
@@ -637,6 +707,15 @@ function renderSheet() {
         <button type="button" class="btn primary" id="shPrint" data-act="sh-print">A4로 인쇄하기</button>
         <button type="button" class="btn ghost" data-act="sh-new">새 문제로 바꾸기</button>
       </div>
+      <div class="sp-solve">
+        <b>화면에서 풀기</b>
+        <p>답을 <b>누르거나</b> 자판으로 <b>숫자</b>를 써 넣어요.</p>
+        <div class="sp-act">
+          <button type="button" class="btn dark" data-act="sw-check">채점하기</button>
+          <button type="button" class="btn ghost" data-act="sw-clear">답 지우기</button>
+        </div>
+        <p class="sp-score" id="spScore" role="status" aria-live="polite" hidden></p>
+      </div>
       <div class="sp-opts">
         <div class="sp-g"><span>단원</span>${UNITS.map(u => `<button type="button" class="chip${sheet.units.includes(u.id) ? ' on' : ''}" data-act="sh-unit" data-id="${u.id}" aria-pressed="${sheet.units.includes(u.id)}">${u.no}. ${u.title}</button>`).join('')}</div>
         <div class="sp-g"><span>내용</span>${tg('learn', '배워요')}${tg('quiz', '풀어요')}${tg('key', '정답지')}${tg('big', '큰 글씨')}</div>
@@ -648,7 +727,7 @@ function renderSheet() {
           ${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${String(sheet.month) === String(i + 1) ? ' selected' : ''}>${i + 1}월</option>`).join('')}
         </select></div>
       </div>
-      <p class="sp-tip">‘새 문제로 바꾸기’를 누를 때마다 문제가 바뀝니다. 인쇄 창에서 용지는 <b>A4</b>, 배율은 <b>100%</b>로 두세요.</p>
+      <p class="sp-tip">푼 답과 채점 표시는 <b>인쇄</b>에도 그대로 나옵니다. ‘새 문제로 바꾸기’를 누를 때마다 문제가 바뀝니다. 인쇄 창에서 용지는 <b>A4</b>, 배율은 <b>100%</b>로 두세요.</p>
     </div>
     <div class="pages-wrap"><div class="pages" id="pages"></div></div>
   </section>`;
@@ -666,6 +745,7 @@ function drawPages() {
   const n = pages.querySelectorAll('.sheet').length;
   $('#spInfo').innerHTML = n ? `<b>A4 ${n}장</b>이 만들어졌어요.<br>학습지 번호 <b>${sheet.seed}</b>` : '';
   const pb = $('#shPrint'); if (pb) pb.disabled = !n;
+  showScore();
   try { fitPages(); fitSheets(); } catch (err) { /* 크기 맞춤 실패는 무시 */ }
 }
 /* 화면 폭에 맞춰 A4 미리보기를 줄여서 보여 준다 */
@@ -776,6 +856,58 @@ document.addEventListener('click', e => {
     case 'sh-tg': sheet[el.dataset.k] = !sheet[el.dataset.k]; renderSheet(); break;
     case 'sh-new': sheet.seed = newSeed(); drawPages(); break;
     case 'sh-print': fitSheets(); window.print(); break;
+    case 'sw-opt': case 'sw-day': {
+      const id = qidOf(el); if (!id) break;
+      const S = ansState(), val = +(act === 'sw-opt' ? el.dataset.k : el.dataset.d);
+      if (S.a[id] === val) delete S.a[id]; else S.a[id] = val; // 다시 누르면 지워진다
+      touchQ(id); break;
+    }
+    case 'sw-ord': { const id = qidOf(el); if (id) setOrd(id, +el.dataset.k, null); break; }
+    case 'sw-check': gradeSheet(); break;
+    case 'sw-clear': sheetAns = { id: '', a: {}, mark: {}, f: sheetAns.f, score: '' }; drawPages(); break;
+  }
+});
+/* 써 넣기: 이름 · 날짜 · 답 */
+document.addEventListener('input', e => {
+  const t = e.target; if (!t.closest || !t.closest('#pages')) return;
+  if (t.dataset.f) {
+    if (t.dataset.f !== 'name') t.value = t.value.replace(/\D/g, '');
+    ansState().f[t.dataset.f] = t.value;
+    document.querySelectorAll(`#pages input[data-f="${t.dataset.f}"]`).forEach(o => { if (o !== t) o.value = t.value; });
+  } else if (t.classList.contains('wr-in')) {
+    t.value = t.value.replace(/\D/g, '');
+    const id = qidOf(t), S = ansState();
+    if (t.value) S.a[id] = t.value; else delete S.a[id];
+    touchQ(id, true);
+  }
+});
+/* 자판: 숫자 키로 답 고르기, 화살표 키로 넘기기 */
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.altKey || e.metaKey || !e.target.closest) return;
+  const t = e.target, n = /^[1-9]$/.test(e.key) ? +e.key : 0;
+  if (t.matches('input, select, textarea')) {
+    if (e.key === 'Enter' && t.closest('#pages')) { // Enter: 다음 써 넣는 칸으로
+      const all = [...document.querySelectorAll('#pages input')], nx = all[all.indexOf(t) + 1];
+      if (nx) nx.focus(); else t.blur();
+    }
+    return;
+  }
+  if ($('#monthDlg').open) return;
+  const pq = t.closest('#pages .pq');
+  if (pq) {
+    if (!n) return;
+    const pb = t.closest('.pb');
+    if (pb) { setOrd(pq.dataset.q, +pb.dataset.k, n); e.preventDefault(); return; }
+    const b = pq.querySelectorAll('.pc')[n - 1];
+    if (b) { if (!b.classList.contains('on')) b.click(); b.focus(); e.preventDefault(); }
+    return;
+  }
+  if (!cur || !cur.u || (cur.phase !== 'quiz' && cur.phase !== 'learn')) return;
+  if (n && cur.phase === 'quiz' && cur.q.type === 'choice' && !cur.solved) {
+    const b = main.querySelectorAll('.opt')[n - 1]; if (b && !b.disabled) { b.click(); e.preventDefault(); }
+  } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    const b = main.querySelector(`.nav [data-act="${e.key === 'ArrowRight' ? 'next' : 'prev'}"]`);
+    if (b && !b.disabled) { b.click(); e.preventDefault(); }
   }
 });
 document.addEventListener('change', e => {

@@ -351,8 +351,22 @@ dialog::backdrop { background: rgba(15, 23, 42, .5); }
 .pq-n { display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; flex: none; border-radius: 50%; background: var(--c); color: #fff; font-size: .85em; font-weight: 800; margin-top: .05em; }
 .pq .vis { margin-top: 2.5mm; font-size: .72em; }
 .po { list-style: none; margin: 1.5mm 0 0; padding: 0 0 0 1.9em; display: grid; gap: .4mm; font-size: 1.1em; font-weight: 600; line-height: 1.45; }
-.po li { display: flex; align-items: center; gap: 2mm; }
-.po li > span:first-child { font-size: 1.15em; }
+.pc, .pb { display: flex; align-items: center; gap: 2mm; width: 100%; margin: 0 0 0 -1.5mm; padding: .3mm 1.5mm; border: 0; border-radius: 2mm; background: none; text-align: left; -webkit-tap-highlight-color: transparent; }
+.pc > span:first-child { display: inline-grid; place-items: center; width: 1.3em; height: 1.3em; flex: none; border-radius: 50%; font-size: 1.15em; line-height: 1; }
+@media (hover: hover) { .pc:hover, .pb:hover { background: var(--c-soft); } }
+.pc.on { background: var(--c-soft); color: var(--c); }
+.pc.on > span:first-child { box-shadow: 0 0 0 .55mm var(--sun); }
+.pb .bx { display: inline-grid; place-items: center; font-weight: 800; color: var(--c); line-height: 1; }
+.sheet button.cal-cell:hover > span { background: var(--c-soft); }
+.sheet .cal-cell.pick > span { background: none; box-shadow: 0 0 0 .13em var(--sun); }
+input.ln { border: 0; border-bottom: .3mm solid #0F172A; border-radius: 0; background: none; padding: 0 1mm; font: inherit; font-weight: 800; color: var(--c); text-align: center; letter-spacing: inherit; }
+input.ln:focus { outline: 0; background: var(--c-soft); }
+.pq { position: relative; }
+.pq.ok { border-color: var(--ok); }
+.pq.no { border-color: #E08A2B; background: #FFFBF5; }
+.pq.ok::after, .pq.no::after { position: absolute; top: -2mm; right: 3mm; padding: 0 .9em; border-radius: 999px; color: #fff; font-size: .68em; font-weight: 800; line-height: 1.7; }
+.pq.ok::after { content: "○ 맞았어요"; background: var(--ok); }
+.pq.no::after { content: "다시 풀어요"; background: var(--retry); }
 .po.ord { grid-template-columns: 1fr 1fr; gap: 1.2mm; }
 .bx { display: inline-block; width: 1.9em; height: 1.9em; border: .3mm solid #0F172A; border-radius: 1.5mm; flex: none; }
 .wr { margin: 2mm 0 0 1.9em; font-size: 1.1em; font-weight: 700; display: flex; align-items: flex-end; gap: 1.5mm; }
@@ -419,6 +433,13 @@ dialog::backdrop { background: rgba(15, 23, 42, .5); }
 .sp-g > span { min-width: 100%; font-size: .95rem; }
 .chip { height: 2.6rem; padding: 0 .9rem; font-size: 1rem; }
 .sp-g select { height: 2.6rem; font-size: 1rem; max-width: 100%; }
+.sp-solve { display: grid; gap: .5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.sp-solve > b { font-size: 1.15rem; font-weight: 800; }
+.sp-solve > p { font-size: 1rem; line-height: 1.5; color: var(--muted); }
+.sp-solve > p b { color: var(--ink); }
+.sp-solve .sp-score { background: var(--accent-soft); color: var(--ink); border-radius: .9rem; padding: .7rem .9rem; font-size: 1.1rem; font-weight: 700; }
+.sp-solve .sp-score b { color: var(--accent-ink); }
+.sp-score[hidden] { display: none; }
 .sp-tip { font-size: .9rem; line-height: 1.5; color: var(--muted); }
 .sp-tip b { color: var(--ink); }
 .pages-wrap { margin-top: 0; min-width: 0; }
