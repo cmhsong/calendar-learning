@@ -583,7 +583,7 @@ function ansState() {
   if (sheetAns.id !== id) sheetAns = { id, a: {}, mark: {}, f: sheetAns.f, score: '' };
   return sheetAns;
 }
-const fin = (k, cls, label, mode, max) => `<input class="ln${cls}" data-f="${k}" type="text" inputmode="${mode}" maxlength="${max}" autocomplete="off" aria-label="${label}" value="${esc(ansState().f[k] || '')}">`;
+const fin = (k, cls, label, mode, max) => `<input class="ln${cls}" data-f="${k}" type="text" inputmode="${mode}" maxlength="${max}" autocomplete="off" aria-label="${label}" value="${esc(ansState().f[k] || '')}"${ansState().done ? ' disabled' : ''}>`;
 function sheetHead(u, kind) {
   return `<header class="sh">
     <div class="sh-l"><span class="sh-no">${u.no}</span><div><small>${kind}</small><h1>${u.title}</h1></div></div>
@@ -614,7 +614,7 @@ function sheetQuiz(u) {
         `<ul class="po">${q.opts.map((o, k) => `<li><button type="button" class="pc${v === k ? ' on' : ''}" data-act="sw-opt" data-k="${k}" aria-pressed="${v === k}"><span>${CIRC[k]}</span>${o}</button></li>`).join('')}</ul>`;
     } else if (q.type === 'cal') {
       b = (u.sharedCal ? '' : `<div class="vis">${calHTML(q.y, q.m, { noHol: true, click: !q.write, act: 'sw-day', pick: +v || 0 })}</div>`) +
-        (q.write ? `<p class="wr">답: <input class="ln s wr-in" type="text" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="${i + 1}번 답" value="${esc(v == null ? '' : v)}"> 일</p>` : '');
+        (q.write ? `<p class="wr">답: <input class="ln s wr-in" type="text" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="${i + 1}번 답" value="${esc(v == null ? '' : v)}"${S.done ? ' disabled' : ''}> 일</p>` : '');
     } else {
       b = `<ul class="po ord">${q.mix.map(k => `<li><button type="button" class="pb" data-act="sw-ord" data-k="${k}" aria-label="${q.items[k]} 순서"><span class="bx">${(v || {})[k] || ''}</span>${q.items[k]}</button></li>`).join('')}</ul>`;
     }
@@ -655,6 +655,7 @@ function touchQ(id, quiet) {
 }
 function setOrd(id, k, n) {
   const S = ansState(), v = { ...(S.a[id] || {}) };
+  if (S.done) return;
   const len = document.querySelectorAll(`#pages .pq[data-q="${id}"] .pb`).length;
   if (n == null) { // 누르기: 번호가 있으면 지우고, 없으면 남은 번호 중 가장 작은 것
     if (v[k]) delete v[k];
@@ -671,25 +672,76 @@ function checkAns(q, v) { // 맞음 true · 틀림 false · 안 풂 null
   if (q.type === 'cal') return +v === q.a;
   return q.items.every((_, k) => v[k] === k + 1);
 }
-function gradeSheet() {
+function myAnswer(q, v) { // 학생이 낸 답을 글로
+  if (v == null || v === '') return '';
+  if (q.type === 'choice') return `${CIRC[v]} ${strip(q.opts[v])}`;
+  if (q.type === 'cal') return `${v}일`;
+  return Object.keys(v).sort((a, b) => v[a] - v[b]).map(k => q.items[k][0]).join(' → ');
+}
+function gradeSheet(silent) {
   const S = ansState(), units = sheet.quiz ? UNITS.filter(u => sheet.units.includes(u.id)) : [];
   let total = 0, ok = 0, blank = 0;
-  units.forEach(u => sheetQs(u).forEach((q, i) => {
-    const id = `${u.id}:${i}`, res = checkAns(q, S.a[id]);
-    total++; if (res === true) ok++; if (res === null) blank++;
-    if (res === null) delete S.mark[id]; else S.mark[id] = res;
-    paintQ(id);
-  }));
+  const rows = units.map(u => {
+    const row = { u, n: 0, ok: 0, no: [], blank: [], items: [] };
+    sheetQs(u).forEach((q, i) => {
+      const id = `${u.id}:${i}`, res = checkAns(q, S.a[id]);
+      total++; row.n++;
+      row.items.push({ n: i + 1, q: strip(q.p || q.q), mine: myAnswer(q, S.a[id]), key: answerOf(q), res });
+      if (res === true) { ok++; row.ok++; } else if (res === null) { blank++; row.blank.push(i + 1); } else row.no.push(i + 1);
+      if (res === null) delete S.mark[id]; else S.mark[id] = res;
+      paintQ(id);
+    });
+    return row;
+  });
+  S.result = { total, ok, blank, rows };
   if (!total) S.score = '‘풀어요’를 골라야 문제가 나와요.';
   else if (ok === total) S.score = `<b>${total}문제를 모두 맞혔어요!</b> 참 잘했어요.`;
   else S.score = `${total}문제 중 <b>${ok}문제</b>를 맞혔어요.` + (total - ok - blank ? '<br>주황색 문제를 다시 풀어 보세요.' : '') + (blank ? `<br>아직 안 푼 문제가 ${blank}개 있어요.` : '');
   showScore();
-  if (!total) return;
+  if (!total || silent) return;
   audio();
   if (ok === total) { soundFanfare(); party(true); setTimeout(() => speak(`${total}문제를 모두 맞혔어요. 정말 잘했어요!`, 1), 1300); }
   else if (ok) { soundPraise(`${total}문제 중 ${ok}문제를 맞혔어요.`); }
   else soundRetry();
   const firstNo = document.querySelector('#pages .pq.no'); if (firstNo && ok < total) firstNo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+/* 제출하기: 모두 채점하고, 답을 잠그고, 결과를 크게 보여 준다 (선생님이 학생 화면에서 확인) */
+function openSub(html) { $('#subDlgBody').innerHTML = html; const d = $('#subDlg'); if (!d.open) d.showModal(); }
+function showResult() {
+  const S = ansState(), R = S.result; if (!R) return;
+  const nums = a => a.map(n => n + '번').join(', ');
+  openSub(`
+    <p class="pill">제출했어요</p>
+    <h2>${esc(S.f.name || '')}</h2>
+    <p class="sd-meta">${Y}년 ${M}월 ${D}일 ${WD[W]}요일 · 학습지 번호 ${sheet.seed}</p>
+    <div class="sd-score"><b>${R.ok}</b><span>/ ${R.total}문제 맞았어요</span></div>
+    <ul class="sd-rows">${R.rows.map(r => `<li class="${r.ok === r.n ? 'all' : ''}">
+      <b>${r.u.no}. ${r.u.title}</b><span>${r.n}문제 중 ${r.ok}문제${r.ok === r.n ? ' ○' : ''}</span>
+      ${r.no.length ? `<small class="no">틀린 문제: ${nums(r.no)}</small>` : ''}${r.blank.length ? `<small>안 푼 문제: ${nums(r.blank)}</small>` : ''}
+      <ol class="sd-qs">${r.items.map(it => `<li class="${it.res === true ? 'ok' : it.res === false ? 'no' : 'blank'}">
+        <i>${it.n}</i><p>${esc(it.q)}</p>
+        <em>${it.res === true ? '○' : it.res === false ? '✕' : '–'}</em>
+        <div><span>낸 답</span><b>${it.mine ? esc(it.mine) : '안 풀었어요'}</b>${it.res === true ? '' : `<span>정답</span><u>${esc(it.key)}</u>`}</div></li>`).join('')}</ol></li>`).join('')}</ul>
+    <div class="sd-btns"><button type="button" class="btn dark" data-act="sub-close">닫기</button></div>`);
+}
+function submitSheet(force) {
+  const S = ansState(), units = sheet.quiz ? UNITS.filter(u => sheet.units.includes(u.id)) : [];
+  if (!units.length) { S.score = '‘풀어요’를 골라야 문제가 나와요.'; showScore(); return; }
+  if (!(S.f.name || '').trim()) { // 누가 냈는지 알아야 하므로 이름은 꼭 쓴다
+    S.score = '<b>이름</b>을 먼저 써 주세요.'; showScore(); audio(); soundRetry();
+    const nm = document.querySelector('#pages input[data-f="name"]'); if (nm) { nm.scrollIntoView({ block: 'center' }); nm.focus(); }
+    return;
+  }
+  let blank = 0; units.forEach(u => sheetQs(u).forEach((q, i) => { if (checkAns(q, S.a[`${u.id}:${i}`]) === null) blank++; }));
+  if (blank && !force) {
+    openSub(`<h2>아직 안 푼 문제가 ${blank}개 있어요.</h2><p class="sd-meta">그래도 낼까요?</p>
+      <div class="sd-btns"><button type="button" class="btn ghost" data-act="sub-close">더 풀게요</button><button type="button" class="btn primary" data-act="sub-force">그냥 낼게요</button></div>`);
+    return;
+  }
+  gradeSheet(true); S.done = true; S.score = `<b>제출했어요.</b> ${S.result.total}문제 중 ${S.result.ok}문제를 맞혔어요.`;
+  renderSheet(); showResult();
+  audio();
+  if (S.result.ok === S.result.total) { soundFanfare(); party(true); } else soundPraise('제출했어요. 수고했어요!');
 }
 function pagesHTML() {
   const units = UNITS.filter(u => sheet.units.includes(u.id));
@@ -709,11 +761,17 @@ function renderSheet() {
       </div>
       <div class="sp-solve">
         <b>화면에서 풀기</b>
-        <p>답을 <b>누르거나</b> 자판으로 <b>숫자</b>를 써 넣어요.</p>
+        ${ansState().done ? `<p><b>제출했어요.</b> 이제 답을 고칠 수 없어요.</p>
+        <div class="sp-act">
+          <button type="button" class="btn primary" data-act="sw-result">제출 결과 보기</button>
+          <button type="button" class="btn ghost" data-act="sw-reopen">고쳐서 다시 내기</button>
+          <button type="button" class="btn ghost" data-act="sw-clear">처음부터 다시 풀기</button>
+        </div>` : `<p>답을 <b>누르거나</b> 자판으로 <b>숫자</b>를 써 넣어요. 다 풀면 <b>제출하기</b>를 눌러요.</p>
         <div class="sp-act">
           <button type="button" class="btn dark" data-act="sw-check">채점하기</button>
           <button type="button" class="btn ghost" data-act="sw-clear">답 지우기</button>
-        </div>
+          <button type="button" class="btn primary wide" data-act="sw-submit">제출하기</button>
+        </div>`}
         <p class="sp-score" id="spScore" role="status" aria-live="polite" hidden></p>
       </div>
       <div class="sp-opts">
@@ -735,7 +793,7 @@ function renderSheet() {
 }
 function drawPages() {
   const pages = $('#pages'); if (!pages) return;
-  pages.className = 'pages' + (sheet.big ? ' big' : '');
+  pages.className = 'pages' + (sheet.big ? ' big' : '') + (ansState().done ? ' locked' : '');
   let html = '';
   try { html = pagesHTML(); } catch (err) {
     pages.innerHTML = `<p class="sp-empty">학습지를 만들지 못했어요. ‘새 문제로 바꾸기’를 다시 눌러 주세요.<br><small>${String(err && err.message || err)}</small></p>`;
@@ -854,17 +912,23 @@ document.addEventListener('click', e => {
       renderSheet(); break;
     }
     case 'sh-tg': sheet[el.dataset.k] = !sheet[el.dataset.k]; renderSheet(); break;
-    case 'sh-new': sheet.seed = newSeed(); drawPages(); break;
+    case 'sh-new': sheet.seed = newSeed(); renderSheet(); break;
     case 'sh-print': fitSheets(); window.print(); break;
     case 'sw-opt': case 'sw-day': {
       const id = qidOf(el); if (!id) break;
       const S = ansState(), val = +(act === 'sw-opt' ? el.dataset.k : el.dataset.d);
+      if (S.done) break;
       if (S.a[id] === val) delete S.a[id]; else S.a[id] = val; // 다시 누르면 지워진다
       touchQ(id); break;
     }
     case 'sw-ord': { const id = qidOf(el); if (id) setOrd(id, +el.dataset.k, null); break; }
     case 'sw-check': gradeSheet(); break;
-    case 'sw-clear': sheetAns = { id: '', a: {}, mark: {}, f: sheetAns.f, score: '' }; drawPages(); break;
+    case 'sw-clear': sheetAns = { id: '', a: {}, mark: {}, f: sheetAns.f, score: '' }; renderSheet(); break;
+    case 'sw-submit': submitSheet(false); break;
+    case 'sub-force': submitSheet(true); break;
+    case 'sub-close': $('#subDlg').close(); break;
+    case 'sw-result': showResult(); break;
+    case 'sw-reopen': { const S = ansState(); S.done = false; S.score = ''; renderSheet(); break; }
   }
 });
 /* 써 넣기: 이름 · 날짜 · 답 */
@@ -892,7 +956,7 @@ document.addEventListener('keydown', e => {
     }
     return;
   }
-  if ($('#monthDlg').open) return;
+  if ($('#monthDlg').open || $('#subDlg').open) return;
   const pq = t.closest('#pages .pq');
   if (pq) {
     if (!n) return;
@@ -911,8 +975,8 @@ document.addEventListener('keydown', e => {
   }
 });
 document.addEventListener('change', e => {
-  if (e.target.id === 'shMonth') { sheet.month = e.target.value; drawPages(); }
-  if (e.target.id === 'shYear') { sheet.year = +e.target.value; drawPages(); }
+  if (e.target.id === 'shMonth') { sheet.month = e.target.value; renderSheet(); }
+  if (e.target.id === 'shYear') { sheet.year = +e.target.value; renderSheet(); }
 });
 window.addEventListener('hashchange', route);
 
