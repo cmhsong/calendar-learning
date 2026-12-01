@@ -485,3 +485,44 @@ input.ln:disabled { color: var(--c); -webkit-text-fill-color: var(--c); opacity:
 @media print {
   .sp { display: block; }
 }
+
+/* ═════════ 터치로 풀기: 문제 하나를 크게 띄우는 창 ═════════ */
+#solveDlg { width: min(46rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); }
+.sv { padding: 1.4rem; display: grid; gap: 1.1rem; }
+.sv-top { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.sv-cnt { font-size: 1.15rem; font-weight: 800; color: var(--muted); margin-right: auto; }
+.sv-x { width: 3.2rem; height: 3.2rem; flex: none; border: 1px solid var(--line); border-radius: 50%; background: var(--paper); font-size: 1.3rem; font-weight: 800; line-height: 1; }
+.sv-x:hover { background: var(--soft); }
+.sv-body { display: grid; gap: 1.1rem; }
+.sv-q { font-size: 2rem; font-weight: 800; line-height: 1.4; letter-spacing: -.03em; }
+.sv .vis { font-size: 1.3rem; }
+.sv .cal:not(.headonly) { max-width: none; }
+.sv .cal-cell { height: 3em; }
+.sv .cal-cell > span { width: 2.4em; height: 2.4em; }
+.sv .cal-cell.pick > span { background: none; box-shadow: 0 0 0 .16em var(--sun); }
+.sv .po { padding: 0; margin: 0; gap: .7rem; font-size: 1.7rem; font-weight: 800; }
+.sv .pc, .sv .pb { margin: 0; gap: .9rem; min-height: 4.4rem; padding: .8rem 1.2rem; border: 2px solid var(--line); border-radius: 1.1rem; background: var(--paper); font-weight: 800; touch-action: manipulation; }
+.sv .pc:active, .sv .pb:active, .pad button:active { transform: scale(.98); }
+.sv .pc.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+.sv .pc.on > span:first-child { box-shadow: 0 0 0 .2rem var(--sun); }
+.sv .po.ord { grid-template-columns: 1fr 1fr; gap: .7rem; }
+.sv .bx { width: 2.7rem; height: 2.7rem; border: 2px solid var(--ink); border-radius: .6rem; font-size: 1.6rem; color: var(--accent-ink); }
+.sv-ans, .sv-tip { text-align: center; font-size: 1.5rem; font-weight: 800; color: var(--accent-ink); }
+.sv-tip { font-size: 1.15rem; color: var(--muted); }
+.sv-nav { display: flex; gap: .7rem; }
+.sv-nav .btn { flex: 1; padding-left: .8rem; padding-right: .8rem; }
+.sv-nav .btn:disabled { opacity: .35; cursor: default; }
+.pad-val { display: flex; align-items: baseline; justify-content: center; gap: .5rem; font-size: 1.8rem; font-weight: 800; }
+.pad-val b { min-width: 6rem; min-height: 4.6rem; padding: 0 1rem; border-bottom: .25rem solid var(--ink); font-size: 3.4rem; line-height: 4.4rem; text-align: center; color: var(--accent-ink); }
+.pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; width: 100%; max-width: 26rem; margin: 0 auto; }
+.pad button { min-height: 4.8rem; border: 2px solid var(--line); border-radius: 1.1rem; background: var(--paper); font-size: 2.3rem; font-weight: 800; touch-action: manipulation; }
+.pad button.sub { font-size: 1.3rem; color: var(--muted); }
+.pad button.go { font-size: 1.3rem; background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (pointer: coarse) { #pages .pq, #pages .p-shared[data-q] { cursor: pointer; } }
+@media (max-width: 44rem) {
+  .sv { padding: 1rem; gap: .9rem; }
+  .sv-q { font-size: 1.6rem; }
+  .sv .vis { font-size: 1rem; }
+  .sv .po { font-size: 1.4rem; }
+  .sv .po.ord { grid-template-columns: 1fr; }
+}

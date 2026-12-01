@@ -639,7 +639,9 @@ function sheetKey(units) {
 const qidOf = el => { const b = el.closest('[data-q]'); return b ? b.dataset.q : ''; };
 function paintQ(id) {
   const S = ansState(), v = S.a[id];
-  document.querySelectorAll(`#pages [data-q="${id}"]`).forEach(box => {
+  document.querySelectorAll(`#pages [data-q="${id}"], #solveBody [data-q="${id}"]`).forEach(box => {
+    box.querySelectorAll('.wr-in').forEach(o => { const t = v == null ? '' : String(v); if (o.value !== t) o.value = t; });
+    const an = box.querySelector('.sv-ans'); if (an) an.textContent = v ? `답: ${v}일` : '달력에서 날짜를 눌러요.';
     box.querySelectorAll('.pc').forEach(b => { const on = +b.dataset.k === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     box.querySelectorAll('button.cal-cell').forEach(b => b.classList.toggle('pick', +b.dataset.d === +v));
     box.querySelectorAll('.pb').forEach(b => { b.querySelector('.bx').textContent = (v || {})[b.dataset.k] || ''; });
@@ -743,6 +745,63 @@ function submitSheet(force) {
   audio();
   if (S.result.ok === S.result.total) { soundFanfare(); party(true); } else soundPraise('제출했어요. 수고했어요!');
 }
+/* ───────── 터치로 풀기: 문제 하나를 크게 띄워 손가락으로 답한다 ───────── */
+let sv = null, lastPtr = 'mouse';
+function solveList() {
+  const units = sheet.quiz ? UNITS.filter(u => sheet.units.includes(u.id)) : [];
+  return units.flatMap(u => sheetQs(u).map((q, i) => ({ u, q, i, id: `${u.id}:${i}` })));
+}
+function openSolve(id) {
+  const S = ansState(), L = solveList();
+  if (S.done) return;
+  if (!L.length) { S.score = '‘풀어요’를 골라야 문제가 나와요.'; showScore(); return; }
+  let n = L.findIndex(x => x.id === id);
+  if (n < 0) n = Math.max(0, L.findIndex(x => checkAns(x.q, S.a[x.id]) === null)); // 아직 안 푼 첫 문제
+  sv = { kind: 'q', n }; drawSolve();
+}
+function openPad(f) { sv = { kind: 'f', f }; drawSolve(); }
+function setField(f, val) {
+  ansState().f[f] = val;
+  document.querySelectorAll(`#pages input[data-f="${f}"]`).forEach(o => { o.value = val; });
+  const pv = $('#padVal'); if (pv) pv.textContent = val;
+}
+function drawSolve() {
+  const S = ansState(), d = $('#solveDlg');
+  const x = '<button type="button" class="sv-x" data-act="sv-close" aria-label="닫기">✕</button>';
+  let h;
+  if (sv.kind === 'f') {
+    const mon = sv.f === 'mon';
+    h = `<div class="sv-top"><span class="pill">날짜 쓰기</span><span class="sv-cnt"></span>${x}</div>
+      <p class="sv-q">${mon ? '오늘은 몇 월인가요?' : '오늘은 며칠인가요?'}</p>
+      <p class="pad-val"><b id="padVal">${esc(S.f[sv.f] || '')}</b><span>${mon ? '월' : '일'}</span></p>
+      <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<button type="button" data-act="pad" data-k="${k}">${k}</button>`).join('')}
+        <button type="button" class="sub" data-act="pad-del">지우기</button><button type="button" data-act="pad" data-k="0">0</button><button type="button" class="go" data-act="pad-ok">${mon ? '다음' : '다 썼어요'}</button></div>`;
+  } else {
+    const L = solveList(), { u, q, i, id } = L[sv.n], v = S.a[id];
+    const [y, m] = u.id === 'cal' ? sheetYM() : [Y, M];
+    let b;
+    if (q.type === 'choice') {
+      const isCal = q.visual && /class="cal /.test(q.visual) && !/headonly/.test(q.visual);
+      b = (u.sharedCal ? `<div class="vis">${calHTML(y, m)}</div>` : '') + (q.visual && !(u.sharedCal && isCal) ? `<div class="vis">${q.visual}</div>` : '') +
+        `<ul class="po">${q.opts.map((o, k) => `<li><button type="button" class="pc${v === k ? ' on' : ''}" data-act="sw-opt" data-k="${k}" aria-pressed="${v === k}"><span>${CIRC[k]}</span>${o}</button></li>`).join('')}</ul>`;
+    } else if (q.type === 'cal') {
+      b = `<div class="vis">${u.sharedCal ? calHTML(y, m, { click: true, act: 'sw-day', pick: +v || 0, hi: q.mark || [] }) : calHTML(q.y, q.m, { noHol: true, click: true, act: 'sw-day', pick: +v || 0 })}</div>
+        <p class="sv-ans" aria-live="polite">${v ? `답: ${esc(v)}일` : '달력에서 날짜를 눌러요.'}</p>`;
+    } else {
+      b = `<ul class="po ord">${q.mix.map(k => `<li><button type="button" class="pb" data-act="sw-ord" data-k="${k}" aria-label="${q.items[k]} 순서"><span class="bx">${(v || {})[k] || ''}</span>${q.items[k]}</button></li>`).join('')}</ul>
+        <p class="sv-tip">순서대로 눌러요. 다시 누르면 번호가 지워져요.</p>`;
+    }
+    const last = sv.n === L.length - 1;
+    cur.say = strip(q.p || q.q);
+    h = `<div class="sv-top"><span class="pill">${u.no}. ${u.title} · ${i + 1}번</span><span class="sv-cnt">${sv.n + 1} / ${L.length}</span><button type="button" class="say" data-act="say">읽어 주기</button>${x}</div>
+      <div class="sv-body" data-q="${id}"><p class="sv-q">${q.p || q.q}</p>${b}</div>
+      <div class="sv-nav"><button type="button" class="btn ghost" data-act="sv-prev"${sv.n ? '' : ' disabled'}>‹ 앞 문제</button>
+        ${last ? '<button type="button" class="btn primary" data-act="sv-close">다 풀었어요</button>' : '<button type="button" class="btn primary" data-act="sv-next">다음 문제 ›</button>'}</div>`;
+  }
+  $('#solveBody').innerHTML = h;
+  if (!d.open) d.showModal();
+  d.scrollTop = 0;
+}
 function pagesHTML() {
   const units = UNITS.filter(u => sheet.units.includes(u.id));
   return units.map(u => (sheet.learn ? sheetLearn(u) : '') + (sheet.quiz ? sheetQuiz(u) : '')).join('') + (sheet.key && sheet.quiz ? sheetKey(units) : '');
@@ -766,11 +825,12 @@ function renderSheet() {
           <button type="button" class="btn primary" data-act="sw-result">제출 결과 보기</button>
           <button type="button" class="btn ghost" data-act="sw-reopen">고쳐서 다시 내기</button>
           <button type="button" class="btn ghost" data-act="sw-clear">처음부터 다시 풀기</button>
-        </div>` : `<p>답을 <b>누르거나</b> 자판으로 <b>숫자</b>를 써 넣어요. 다 풀면 <b>제출하기</b>를 눌러요.</p>
+        </div>` : `<p>문제를 <b>손가락으로 누르면</b> 크게 보여요. 답을 누르고, 다 풀면 <b>제출하기</b>를 눌러요.</p>
         <div class="sp-act">
-          <button type="button" class="btn dark" data-act="sw-check">채점하기</button>
+          <button type="button" class="btn primary wide" data-act="sv-open">한 문제씩 크게 풀기</button>
+          <button type="button" class="btn ghost" data-act="sw-check">채점하기</button>
           <button type="button" class="btn ghost" data-act="sw-clear">답 지우기</button>
-          <button type="button" class="btn primary wide" data-act="sw-submit">제출하기</button>
+          <button type="button" class="btn dark wide" data-act="sw-submit">제출하기</button>
         </div>`}
         <p class="sp-score" id="spScore" role="status" aria-live="polite" hidden></p>
       </div>
@@ -846,7 +906,20 @@ function openMonth(y, m) {
 }
 
 /* ───────── 누르기 처리 ───────── */
+/* 손가락 · 펜으로 눌렀는지 기억한다. 숫자 칸은 화면 자판 대신 숫자판을 쓴다 */
+document.addEventListener('pointerdown', e => {
+  lastPtr = e.pointerType || 'mouse';
+  const t = e.target;
+  if (t.matches && t.matches('#pages input.wr-in, #pages input[data-f]:not([data-f="name"])')) t.setAttribute('inputmode', lastPtr === 'mouse' ? 'numeric' : 'none');
+}, true);
 document.addEventListener('click', e => {
+  /* 학습지를 손가락으로 누르면: 그 문제를 크게 띄운다 */
+  if (e.detail > 0 && lastPtr !== 'mouse' && e.target.closest && e.target.closest('#pages') && !ansState().done) {
+    const inp = e.target.closest('input[data-f]');
+    if (inp && inp.dataset.f !== 'name') { inp.blur(); openPad(inp.dataset.f); return; }
+    const box = e.target.closest('.pq, .p-shared[data-q]');
+    if (box) { e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); openSolve(box.dataset.q); tone(660, 0, 0.08, 'sine', 0.08); return; }
+  }
   const el = e.target.closest('[data-act]'); if (!el) return;
   const act = el.dataset.act;
   const ex = el.closest('.ex');
@@ -918,10 +991,22 @@ document.addEventListener('click', e => {
       const id = qidOf(el); if (!id) break;
       const S = ansState(), val = +(act === 'sw-opt' ? el.dataset.k : el.dataset.d);
       if (S.done) break;
-      if (S.a[id] === val) delete S.a[id]; else S.a[id] = val; // 다시 누르면 지워진다
+      if (S.a[id] != null && S.a[id] !== '' && +S.a[id] === val) delete S.a[id]; else S.a[id] = val; // 다시 누르면 지워진다
       touchQ(id); break;
     }
     case 'sw-ord': { const id = qidOf(el); if (id) setOrd(id, +el.dataset.k, null); break; }
+    case 'sv-open': openSolve(''); break;
+    case 'sv-prev': if (sv && sv.n > 0) { sv.n--; drawSolve(); } break;
+    case 'sv-next': if (sv) { sv.n++; drawSolve(); } break;
+    case 'sv-close': $('#solveDlg').close(); break;
+    case 'pad': {
+      if (!sv || sv.kind !== 'f') break;
+      const c = ansState().f[sv.f] || '', k = el.dataset.k;
+      const nv = c.length >= 2 ? k : c + k; // 두 자리가 차면 새로 쓴다
+      setField(sv.f, nv === '0' ? '' : nv); tone(660, 0, 0.08, 'sine', 0.08); break;
+    }
+    case 'pad-del': if (sv && sv.kind === 'f') setField(sv.f, (ansState().f[sv.f] || '').slice(0, -1)); break;
+    case 'pad-ok': if (sv && sv.f === 'mon') openPad('day'); else $('#solveDlg').close(); break;
     case 'sw-check': gradeSheet(); break;
     case 'sw-clear': sheetAns = { id: '', a: {}, mark: {}, f: sheetAns.f, score: '' }; renderSheet(); break;
     case 'sw-submit': submitSheet(false); break;
@@ -957,6 +1042,12 @@ document.addEventListener('keydown', e => {
     return;
   }
   if ($('#monthDlg').open || $('#subDlg').open) return;
+  if ($('#solveDlg').open) { // 풀이 창: 숫자 키로 보기 고르기 · 숫자 쓰기, 화살표 키로 넘기기
+    if (sv && sv.kind === 'f') { const b = /^\d$/.test(e.key) ? $(`#solveBody [data-act="pad"][data-k="${e.key}"]`) : e.key === 'Backspace' ? $('#solveBody [data-act="pad-del"]') : null; if (b) { b.click(); e.preventDefault(); } return; }
+    const b = n ? $('#solveBody').querySelectorAll('.pc')[n - 1] : e.key === 'ArrowRight' ? $('#solveBody [data-act="sv-next"]') : e.key === 'ArrowLeft' ? $('#solveBody [data-act="sv-prev"]') : null;
+    if (b && !b.disabled && !(n && b.classList.contains('on'))) { b.click(); e.preventDefault(); }
+    return;
+  }
   const pq = t.closest('#pages .pq');
   if (pq) {
     if (!n) return;
